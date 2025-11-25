@@ -10,13 +10,8 @@ OSDT is a training-free, dataset-aware decoding scheme for masked diffusion lang
 ---
 
 ## Comparative results
-Best values in bold. Throughput in tokens/s.
 
-| Benchmark | OSDT Acc. (%) | OSDT Thru. | Fast-dLLM (Fixed) Acc. (%) | Thru. | Fast-dLLM (Factor) Acc. (%) | Thru. |
-| :-- | --: | --: | --: | --: | --: | --: |
-| GPQA | 29.24 | **63.27** | 28.12 | 42.69 | **29.91** | 43.58 |
-| GSM8K | **76.00** | **230.75** | 74.75 | 172.74 | 75.00 | 186.63 |
-| HumanEval | 40.85 | **172.25** | 39.63 | 152.51 | **43.29** | 114.71 |
+![Comparative results (Table 1)](./assets/eval.png)
 
 ---
 

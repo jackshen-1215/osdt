@@ -50,7 +50,13 @@ huggingface-cli login
 
 ## Quick start
 
-All evaluation scripts automatically perform one-shot calibration on the first problem, then apply dynamic thresholds to subsequent inputs.
+- Easiest (runs all three benchmarks with recommended settings; requires ≥3 GPUs):
+
+```bash
+bash run_all_evals.sh
+```
+
+- To run a single benchmark instead, use one of the commands below. Each script performs one-shot calibration on the first problem, then applies dynamic thresholds to subsequent inputs.
 
 - GPQA Main:
 
