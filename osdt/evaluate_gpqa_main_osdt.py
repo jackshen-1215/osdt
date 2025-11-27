@@ -121,45 +121,29 @@ def evaluate_gpqa_main(current_seed: int, args: argparse.Namespace):
         log_f.write(f"Generation parameters: {vars(args)}\n\n")
         log_f.flush()
 
-        for i in range(0, len(dataset), args.batch_size):
-            batch_start_index = i
-            batch_end_index = min(i + args.batch_size, len(dataset))
-            current_batch_size = batch_end_index - batch_start_index
-            
-            batch_items = dataset[batch_start_index:batch_end_index]
+        for i in range(len(dataset)):
+            total_questions += 1
+            problem_text = dataset['Question'][i]
+            reference_answer_raw = dataset['Correct Answer'][i]
+            incorrect_answers_list = []
+            if 'Incorrect Answer 1' in dataset and dataset['Incorrect Answer 1'][i]:
+                incorrect_answers_list.append(dataset['Incorrect Answer 1'][i])
+            if 'Incorrect Answer 2' in dataset and dataset['Incorrect Answer 2'][i]:
+                incorrect_answers_list.append(dataset['Incorrect Answer 2'][i])
+            if 'Incorrect Answer 3' in dataset and dataset['Incorrect Answer 3'][i]:
+                incorrect_answers_list.append(dataset['Incorrect Answer 3'][i])
 
-            batch_prompts = []
-            batch_correct_letters = []
-            batch_option_letters = []
+            formatted_prompt, correct_option_letter, option_letters = create_mcq_prompt_and_answer(
+                problem_text, 
+                reference_answer_raw, 
+                incorrect_answers_list
+            )
 
-            for j in range(current_batch_size):
-                problem_text = batch_items['Question'][j]
-                reference_answer_raw = batch_items['Correct Answer'][j]
-                incorrect_answers_list = []
-                if 'Incorrect Answer 1' in batch_items and batch_items['Incorrect Answer 1'][j]:
-                    incorrect_answers_list.append(batch_items['Incorrect Answer 1'][j])
-                if 'Incorrect Answer 2' in batch_items and batch_items['Incorrect Answer 2'][j]:
-                    incorrect_answers_list.append(batch_items['Incorrect Answer 2'][j])
-                if 'Incorrect Answer 3' in batch_items and batch_items['Incorrect Answer 3'][j]:
-                    incorrect_answers_list.append(batch_items['Incorrect Answer 3'][j])
-
-                formatted_prompt, correct_option_letter, option_letters = create_mcq_prompt_and_answer(
-                    problem_text, 
-                    reference_answer_raw, 
-                    incorrect_answers_list
-                )
-                batch_prompts.append(formatted_prompt)
-                batch_correct_letters.append(correct_option_letter)
-                batch_option_letters.append(option_letters)
-
-            total_questions += current_batch_size
-            
-            current_problem_header = f"--- Processing problems {i+1}-{batch_end_index}/{len(dataset)} (batch size: {current_batch_size}) ---"
+            current_problem_header = f"--- Processing problem {i+1}/{len(dataset)} ---"
             print(f"\n{current_problem_header}")
-            
-            inputs = tokenizer(batch_prompts, return_tensors='pt', padding=True, padding_side='left')
+
+            inputs = tokenizer(formatted_prompt, return_tensors='pt')
             input_ids = inputs.input_ids.to(device)
-            attention_mask = inputs.attention_mask.to(device)
 
             generation_start_time = time.time()
 
@@ -167,10 +151,10 @@ def evaluate_gpqa_main(current_seed: int, args: argparse.Namespace):
                 with torch.no_grad():
                     if reference_confidence_data is None:
                         print("Collecting reference confidence data from the first problem...")
-                        _, reference_confidence_data = generate(
+                        _, nfe_ref, reference_confidence_data = generate(
                             model,
                             tokenizer,
-                            prompt=input_ids[0].unsqueeze(0),
+                            prompt=input_ids,
                             gen_length=args.gen_length,
                             block_length=args.block_length,
                             steps=args.steps,
@@ -178,10 +162,9 @@ def evaluate_gpqa_main(current_seed: int, args: argparse.Namespace):
                             cfg_scale=args.cfg_scale,
                             remasking=args.remasking
                         )
-                        print("Reference data collected. Proceeding with dynamic generation for the full batch.")
+                        print("Reference data collected. Proceeding with dynamic generation.")
 
-                    # Generate for the whole batch using dynamic thresholds
-                    generated_output, _ = generate(
+                    generated_output_ids, nfe_dyn, _ = generate(
                         model,
                         tokenizer,
                         prompt=input_ids,
@@ -192,53 +175,42 @@ def evaluate_gpqa_main(current_seed: int, args: argparse.Namespace):
                         decoding_strategy=args.decoding_strategy,
                         decoding_factor=args.decoding_factor,
                         reference_confidence_data=reference_confidence_data,
-                        # Kwargs for dynamic generation
                         temperature=args.temperature,
                         remasking=args.remasking,
-                        attention_mask=attention_mask,
                         threshold_cap=args.threshold_cap,
                         epsilon_ratio=args.epsilon_ratio
                     )
-                    generated_output_ids = generated_output
-                
+
                 if torch.cuda.is_available():
                     torch.cuda.synchronize()
-                
+
                 generation_end_time = time.time()
                 generation_time_taken = generation_end_time - generation_start_time
                 total_generation_time += generation_time_taken
-                
+
                 output_only_ids = generated_output_ids[:, input_ids.shape[1]:]
                 num_generated_tokens = (output_only_ids != tokenizer.pad_token_id).sum().item()
                 total_generated_tokens += num_generated_tokens
                 tokens_per_second = num_generated_tokens / generation_time_taken if generation_time_taken > 0 else 0
-                
-                model_output_texts = tokenizer.batch_decode(output_only_ids, skip_special_tokens=True)
+
+                model_output_text = tokenizer.batch_decode(output_only_ids, skip_special_tokens=True)[0]
+                extracted_model_answer = extract_model_answer_gpqa(model_output_text, option_letters)
+                is_correct = (extracted_model_answer == correct_option_letter)
+                result_status = "CORRECT" if is_correct else "INCORRECT"
+                if is_correct:
+                    correct_answers += 1
+
+                print(f"Result: {result_status}")
+                print(f"Extracted: '{extracted_model_answer}', Correct: '{correct_option_letter}'")
+                print(f"Time Taken: {generation_time_taken:.2f}s, Tokens/s: {tokens_per_second:.2f}, NFE: {nfe_dyn}")
 
                 log_f.write(f"{current_problem_header}\n")
-                log_f.write(f"Batch Time Taken: {generation_time_taken:.2f}s, Tokens/s: {tokens_per_second:.2f}\n")
-
-                for j in range(current_batch_size):
-                    model_output_text = model_output_texts[j]
-                    correct_option_letter = batch_correct_letters[j]
-                    option_letters = batch_option_letters[j]
-
-                    extracted_model_answer = extract_model_answer_gpqa(model_output_text, option_letters)
-                    is_correct = (extracted_model_answer == correct_option_letter)
-                    result_status = "CORRECT" if is_correct else "INCORRECT"
-                    if is_correct:
-                        correct_answers += 1
-                    
-                    problem_num = i + j + 1
-                    print(f"  Problem {problem_num}: Extracted '{extracted_model_answer}', Correct '{correct_option_letter}' -> {result_status}")
-
-                    log_f.write(f"  Problem {problem_num}: Result: {result_status}, Extracted: '{extracted_model_answer}', Correct: '{correct_option_letter}'\n")
-                    log_f.write(f"    Raw Output: {model_output_text.replace(chr(10), ' ')}\n") # Replace newline for cleaner log
-                
-                log_f.write("\n")
+                log_f.write(f"  Result: {result_status}, Extracted: '{extracted_model_answer}', Correct: '{correct_option_letter}'\n")
+                log_f.write(f"  Time Taken: {generation_time_taken:.2f}s, Tokens/s: {tokens_per_second:.2f}, NFE: {nfe_dyn}\n")
+                log_f.write(f"  Raw Output: {model_output_text.replace(chr(10), ' ')}\n\n")
 
             except Exception as e:
-                error_message = f"Error during generation or processing for batch starting at problem {i+1}: {e}"
+                error_message = f"Error during generation or processing for problem {i+1}: {e}"
                 print(error_message)
                 log_f.write(f"{current_problem_header}\n")
                 log_f.write(f"ERROR: {error_message}\n")
@@ -282,18 +254,18 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Evaluate LLaDA model with OSDT on GPQA Main dataset.")
     parser.add_argument("--start_seed", type=int, default=5, help="The starting seed number for evaluation runs.")
     parser.add_argument("--num_runs", type=int, default=1, help="The number of consecutive seeds to evaluate.")
-    parser.add_argument("--batch_size", type=int, default=25, help="Number of problems to process in a single batch.")
-    parser.add_argument("--log_dir", type=str, default="../../../Results/llada/results_osdt/GPQA", help="Directory to save log files.")
-    parser.add_argument("--dataset_path", type=str, default="../../../gpqa_dataset/gpqa_main.csv", help="Path to the GPQA Main CSV file.")
+    parser.add_argument("--batch_size", type=int, default=1, help="Number of problems to process in a single batch.")
+    parser.add_argument("--log_dir", type=str, default="../Results/llada/results_osdt/GPQA", help="Directory to save log files.")
+    parser.add_argument("--dataset_path", type=str, default="../gpqa_dataset/gpqa_main.csv", help="Path to the GPQA Main CSV file.")
     parser.add_argument("--limit", type=int, default=None, help="Limit the number of problems to evaluate for faster testing.")
     
     # OSDT parameters
-    parser.add_argument("--dynamic_mode", type=str, default="block", choices=['block', 'step_block'], help="Strategy for dynamic thresholds.")
+    parser.add_argument("--dynamic_mode", type=str, default="step_block", choices=['block', 'step_block'], help="Strategy for dynamic thresholds.")
     parser.add_argument("--decoding_strategy", type=str, default="threshold", choices=['threshold', 'factor'], help="Decoding strategy to use.")
-    parser.add_argument("--threshold_metric", type=str, default="minimum_whiskers", choices=['average', 'q1', 'q2', 'q3', 'minimum_whiskers'], help="Metric to compute threshold from reference.")
+    parser.add_argument("--threshold_metric", type=str, default="q2", choices=['average', 'q1', 'q2', 'q3', 'minimum_whiskers'], help="Metric to compute threshold from reference.")
     parser.add_argument("--decoding_factor", type=float, default=1.0, help="Fixed factor value for the 'factor' decoding strategy.")
-    parser.add_argument("--threshold_cap", type=float, default=0.9, help="Maximum value for the confidence threshold.")
-    parser.add_argument("--epsilon_ratio", type=float, default=0.05, help="Ratio of the threshold to use as an epsilon tolerance.")
+    parser.add_argument("--threshold_cap", type=float, default=0.75, help="Maximum value for the confidence threshold.")
+    parser.add_argument("--epsilon_ratio", type=float, default=0.20, help="Ratio of the threshold to use as an epsilon tolerance.")
 
     # Generation parameters
     parser.add_argument("--steps", type=int, default=128, help="Number of generation steps for data collection.")

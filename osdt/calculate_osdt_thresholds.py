@@ -111,7 +111,7 @@ if __name__ == "__main__":
     
     # --- Other Arguments ---
     parser.add_argument("--seed", type=int, default=5, help="Random seed for reproducibility.")
-    parser.add_argument("--dataset_path", type=str, default="../../../gpqa_dataset/gpqa_main.csv", help="Path to the dataset CSV file (only required for GPQA).")
+    parser.add_argument("--dataset_path", type=str, default="../gpqa_dataset/gpqa_main.csv", help="Path to the dataset CSV file (only required for GPQA).")
     parser.add_argument("--threshold_cap", type=float, default=0.9, help="Maximum value for the confidence threshold.")
     parser.add_argument("--epsilon_ratio", type=float, default=0.05, help="Ratio of the threshold to use as an epsilon tolerance.")
 

@@ -40,6 +40,7 @@ def _generate_for_data_collection(model, prompt, steps=128, gen_length=128, bloc
     num_blocks = gen_length // block_length
     steps_per_block = steps // num_blocks
 
+    nfe = 0
     for num_block in range(num_blocks):
         block_step_confidences.append([])
         block_mask_index = (x[:, L + num_block * block_length: L + (num_block + 1) * block_length:] == mask_id)
@@ -47,6 +48,7 @@ def _generate_for_data_collection(model, prompt, steps=128, gen_length=128, bloc
         for i in range(steps_per_block):
             mask_index = (x == mask_id)
             logits = model(x).logits
+            nfe += 1
             logits_with_noise = add_gumbel_noise(logits, temperature=temperature)
             x0 = torch.argmax(logits_with_noise, dim=-1)
             
@@ -66,7 +68,7 @@ def _generate_for_data_collection(model, prompt, steps=128, gen_length=128, bloc
             block_step_confidences[num_block].append(step_confidences)
             x[transfer_index] = x0[transfer_index]
 
-    return x, block_step_confidences
+    return x, nfe, block_step_confidences
 
 def _get_transfer_index_factor_based(confidence, factor_value, mask_index):
     """
@@ -127,6 +129,7 @@ def _generate_block_dynamic_internal(model, prompt, gen_length, block_length, te
     
     batch_indices = torch.arange(B, device=x.device)
 
+    nfe = 0
     for num_block in range(num_blocks):
         current_block_start = L + num_block * block_length
         current_block_end = current_block_start + block_length
@@ -145,6 +148,7 @@ def _generate_block_dynamic_internal(model, prompt, gen_length, block_length, te
             active_x = x[active_indices]
             active_attention_mask = (active_x != tokenizer.pad_token_id)
             all_logits = model(active_x, attention_mask=active_attention_mask).logits
+            nfe += 1
 
             # Perform calculations on the dense, active-only logits for numerical stability
             all_logits_with_noise = add_gumbel_noise(all_logits, temperature=temperature)
@@ -193,7 +197,7 @@ def _generate_block_dynamic_internal(model, prompt, gen_length, block_length, te
             is_block_now_full = torch.all(x[:, current_block_start:current_block_end] != mask_id, dim=1)
             is_block_finished = torch.logical_or(is_block_finished, is_block_now_full)
 
-    return x
+    return x, nfe
 
 def _generate_step_block_dynamic_internal(model, prompt, gen_length, block_length, temperature, remasking, mask_id, thresholds, tokenizer, attention_mask, threshold_cap=0.9, epsilon_ratio=0.05, decoding_strategy='threshold', decoding_factor=1.0):
     """
@@ -205,6 +209,7 @@ def _generate_step_block_dynamic_internal(model, prompt, gen_length, block_lengt
     num_blocks = gen_length // block_length
     batch_indices = torch.arange(B, device=x.device)
 
+    nfe = 0
     for num_block in range(num_blocks):
         current_block_start = L + num_block * block_length
         current_block_end = current_block_start + block_length
@@ -228,6 +233,7 @@ def _generate_step_block_dynamic_internal(model, prompt, gen_length, block_lengt
             active_x = x[active_indices]
             active_attention_mask = (active_x != tokenizer.pad_token_id)
             all_logits = model(active_x, attention_mask=active_attention_mask).logits
+            nfe += 1
 
             # Perform calculations on the dense, active-only logits for numerical stability
             all_logits_with_noise = add_gumbel_noise(all_logits, temperature=temperature)
@@ -276,7 +282,7 @@ def _generate_step_block_dynamic_internal(model, prompt, gen_length, block_lengt
             is_block_finished = torch.logical_or(is_block_finished, is_block_now_full)
             step += 1
             
-    return x
+    return x, nfe
 
 def _calculate_thresholds(reference_confidence_data, dynamic_mode, metric):
     """
@@ -334,10 +340,10 @@ def generate(model, tokenizer, prompt, gen_length=128, block_length=32, dynamic_
         print("Running in data collection mode (for problem 1)...")
         # Use pop() to retrieve the value and remove it from kwargs to avoid duplication.
         steps = kwargs.pop('steps', 128)
-        output_ids, collected_confidences = _generate_for_data_collection(
+        output_ids, nfe, collected_confidences = _generate_for_data_collection(
             model, prompt, steps=steps, gen_length=gen_length, block_length=block_length, mask_id=mask_id, **kwargs
         )
-        return output_ids, collected_confidences
+        return output_ids, nfe, collected_confidences
     else:
         # Dynamic generation mode for subsequent problems
         if decoding_strategy == 'threshold':
@@ -349,16 +355,16 @@ def generate(model, tokenizer, prompt, gen_length=128, block_length=32, dynamic_
             thresholds = []
 
         if dynamic_mode == 'block':
-            output_ids = _generate_block_dynamic_internal(
+            output_ids, nfe = _generate_block_dynamic_internal(
                 model, prompt, gen_length, block_length, kwargs.get('temperature', 0.), kwargs.get('remasking', 'low_confidence'), mask_id, thresholds, tokenizer, kwargs.get('attention_mask'),
                 threshold_cap=threshold_cap, epsilon_ratio=epsilon_ratio, decoding_strategy=decoding_strategy, decoding_factor=decoding_factor
             )
         elif dynamic_mode == 'step_block':
-            output_ids = _generate_step_block_dynamic_internal(
+            output_ids, nfe = _generate_step_block_dynamic_internal(
                 model, prompt, gen_length, block_length, kwargs.get('temperature', 0.), kwargs.get('remasking', 'low_confidence'), mask_id, thresholds, tokenizer, kwargs.get('attention_mask'),
                 threshold_cap=threshold_cap, epsilon_ratio=epsilon_ratio, decoding_strategy=decoding_strategy, decoding_factor=decoding_factor
             )
         else:
             raise ValueError(f"Unknown dynamic_mode: {dynamic_mode}")
             
-        return output_ids, None 
+        return output_ids, nfe, None

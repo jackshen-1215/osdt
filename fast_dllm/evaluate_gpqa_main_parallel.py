@@ -9,8 +9,6 @@ import numpy as np
 import random
 import sys
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'llada')))
-
 from generate import generate
 from model.modeling_llada import LLaDAModelLM as AutoModel
 
@@ -61,9 +59,14 @@ def evaluate_gpqa_main(seed_num: int, log_dir: str, threshold: float):
     np.random.seed(seed_num)
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
     gpu_name = torch.cuda.get_device_name(0) if device == 'cuda' else "N/A"
+    print(f"Using device: {device}")
+    print("Loading model: GSAI-ML/LLaDA-8B-Instruct...")
     model = AutoModel.from_pretrained('GSAI-ML/LLaDA-8B-Instruct', trust_remote_code=True, torch_dtype=torch.bfloat16).to(device).eval()
     tokenizer = AutoTokenizer.from_pretrained('GSAI-ML/LLaDA-8B-Instruct', trust_remote_code=True)
-    dataset = load_dataset('csv', data_files='../../gpqa_dataset/gpqa_main.csv')['train']
+    print("Model and tokenizer loaded.")
+    print("Loading GPQA Main dataset from '../gpqa_dataset/gpqa_main.csv'...")
+    dataset = load_dataset('csv', data_files='../gpqa_dataset/gpqa_main.csv')['train']
+    print(f"GPQA Main dataset loaded. Number of problems: {len(dataset)}")
     
     correct_answers = 0
     total_questions = 0
@@ -83,6 +86,7 @@ def evaluate_gpqa_main(seed_num: int, log_dir: str, threshold: float):
 
     os.makedirs(log_dir, exist_ok=True)
     log_file_name = os.path.join(log_dir, f"GPQA-main_Parallel_seed{seed_num}_t{threshold}.log")
+    print(f"Starting evaluation on {len(dataset)} problems (Parallel method)...")
 
     with open(log_file_name, 'w', encoding='utf-8') as log_f:
         log_f.write(f"Log for GPQA Main Evaluation (Parallel Method)\n")
@@ -95,6 +99,7 @@ def evaluate_gpqa_main(seed_num: int, log_dir: str, threshold: float):
             formatted_prompt, correct_letter, option_letters = create_mcq_prompt_and_answer(item['Question'], item['Correct Answer'], incorrect_answers)
             
             log_f.write(f"--- Processing problem {i+1}/{len(dataset)} ---\n")
+            print(f"\n--- Processing problem {i+1}/{len(dataset)} ---")
             
             input_ids = tokenizer(formatted_prompt, return_tensors='pt')['input_ids'].to(device)
             
@@ -123,6 +128,9 @@ def evaluate_gpqa_main(seed_num: int, log_dir: str, threshold: float):
             log_f.write(f"Result: {'CORRECT' if is_correct else 'INCORRECT'}\n")
             log_f.write(f"Extracted: '{extracted_answer}', Correct: '{correct_letter}'\n")
             log_f.write(f"Time Taken: {time_taken:.2f}s, Tokens/s: {tokens_per_second:.2f}, NFE: {nfe}\n\n")
+            print(f"Result: {'CORRECT' if is_correct else 'INCORRECT'}")
+            print(f"Extracted: '{extracted_answer}', Correct: '{correct_letter}'")
+            print(f"Time Taken: {time_taken:.2f}s, Tokens/s: {tokens_per_second:.2f}, NFE: {nfe}")
             log_f.flush()
 
         summary_header = "\n--- Evaluation Complete ---"
@@ -150,7 +158,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Evaluate on GPQA with standard Parallel method.")
     parser.add_argument("--start_seed", type=int, default=0)
     parser.add_argument("--num_runs", type=int, default=1)
-    parser.add_argument("--log_dir", type=str, default="../../Results/results_fast_dllm/GPQA_Main/GPQA_Parallel")
+    parser.add_argument("--log_dir", type=str, default="../Results/results_fast_dllm/GPQA_Main/GPQA_Parallel")
     parser.add_argument("--threshold", type=float, default=0.9, help="Confidence threshold.")
     args = parser.parse_args()
     for i in range(args.num_runs):

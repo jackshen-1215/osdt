@@ -29,9 +29,28 @@ For usage details, see `osdt/README.md` (core OSDT), `confidence_analysis/README
 
 ## Installation
 
+Recommended: Python 3.10 or 3.11 (PyTorch/flash-attn support is best on these).
+
 ```bash
-python -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate  # macOS/Linux
+pip install --upgrade pip
+
+# 1) Install PyTorch matching your CUDA from `nvidia-smi`
+#    Pick ONE of the following (or the CPU-only wheel):
+# CUDA 12.6:
+# pip install torch==2.7.1+cu126 --index-url https://download.pytorch.org/whl/cu126
+# CUDA 12.4:
+# pip install torch==2.7.1+cu124 --index-url https://download.pytorch.org/whl/cu124
+# CUDA 12.1:
+# pip install torch==2.7.1+cu121 --index-url https://download.pytorch.org/whl/cu121
+# CPU only (no NVIDIA GPU):
+# pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+
+# 2) Install flash-attn (prebuilt for Torch 2.7.* / CUDA 12.*)
+pip install --no-build-isolation "flash-attn==2.8.1"
+
+# 3) Install remaining dependencies
 pip install -r requirements.txt
 ```
 

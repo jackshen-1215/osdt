@@ -336,6 +336,15 @@ def get_transfer_index(
         # Transfer all masked positions whose confidence >= threshold
         # (No top-k; purely threshold-based)
         transfer_index = mask_index & (confidence >= threshold)
+
+        # Fallback: if no position meets the threshold but there are masked tokens,
+        # unmask the top-1 most confident masked token to ensure forward progress.
+        need_fallback = (~transfer_index.any(dim=1)) & (mask_index.any(dim=1))
+        if need_fallback.any():
+            # Since unmasked positions have -inf confidence, argmax picks among masked.
+            top1_idx = confidence.argmax(dim=1)
+            rows = torch.nonzero(need_fallback, as_tuple=False).squeeze(1)
+            transfer_index[rows, top1_idx[rows]] = True
         return x0, transfer_index
 
     # Else: per-row top-k with varying k (num_transfer_tokens), fully batched

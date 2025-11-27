@@ -11,7 +11,6 @@ import sys
 import traceback
 import multiprocessing
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'llada')))
 from sanitize import sanitize
 from generate import generate
 from model.modeling_llada import LLaDAModelLM as AutoModel
@@ -59,9 +58,14 @@ def evaluate_humaneval(seed_num: int, log_dir: str, threshold: float):
 
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
     gpu_name = torch.cuda.get_device_name(0) if device == 'cuda' else "N/A"
+    print(f"Using device: {device}")
+    print("Loading model: GSAI-ML/LLaDA-8B-Instruct...")
     model = AutoModel.from_pretrained('GSAI-ML/LLaDA-8B-Instruct', trust_remote_code=True, torch_dtype=torch.bfloat16).to(device).eval()
     tokenizer = AutoTokenizer.from_pretrained('GSAI-ML/LLaDA-8B-Instruct', trust_remote_code=True)
+    print("Model and tokenizer loaded.")
+    print("Loading OpenAI HumanEval dataset (test split)...")
     dataset = load_dataset("openai/openai_humaneval", split="test")
+    print(f"HumanEval dataset loaded. Number of problems: {len(dataset)}")
 
     passed_count = 0
     total_questions = 0
@@ -82,6 +86,8 @@ def evaluate_humaneval(seed_num: int, log_dir: str, threshold: float):
     os.makedirs(log_dir, exist_ok=True)
     log_file_name = os.path.join(log_dir, f"HumanEval_Parallel_seed{seed_num}_t{threshold}.log")
     
+    print(f"Starting evaluation on {len(dataset)} problems (Parallel method)...")
+    
     with open(log_file_name, 'w', encoding='utf-8') as log_f:
         log_f.write(f"Log for HumanEval Evaluation (Parallel Method)\n")
         log_f.write(f"GPU: {gpu_name}\n")
@@ -93,6 +99,7 @@ def evaluate_humaneval(seed_num: int, log_dir: str, threshold: float):
             prompt_text = item['prompt']
             
             log_f.write(f"--- Processing problem {i+1}/{len(dataset)} (Task ID: {task_id}) ---\n")
+            print(f"\n--- Processing problem {i+1}/{len(dataset)} (Task ID: {task_id}) ---")
             
             chat_prompt = [{"role": "user", "content": f"Please complete the following Python code:\n```python\n{prompt_text}```"}]
             formatted_prompt = tokenizer.apply_chat_template(chat_prompt, add_generation_prompt=True, tokenize=False)
@@ -121,6 +128,8 @@ def evaluate_humaneval(seed_num: int, log_dir: str, threshold: float):
                 passed_count += 1
             
             log_f.write(f"Result: {'PASSED' if is_correct else 'FAILED'}\nTime: {time_taken:.2f}s, Tokens/s: {tokens_per_second:.2f}, NFE: {nfe}\n\n")
+            print(f"Result: {'PASSED' if is_correct else 'FAILED'}")
+            print(f"Time: {time_taken:.2f}s, Tokens/s: {tokens_per_second:.2f}, NFE: {nfe}")
             log_f.flush()
 
         summary_header = "\n--- Evaluation Complete ---"
@@ -148,7 +157,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Evaluate on HumanEval with standard Parallel method.")
     parser.add_argument("--start_seed", type=int, default=0)
     parser.add_argument("--num_runs", type=int, default=1)
-    parser.add_argument("--log_dir", type=str, default="../../Results/results_fast_dllm/HumanEval/HumanEval_Parallel")
+    parser.add_argument("--log_dir", type=str, default="../Results/results_fast_dllm/HumanEval/HumanEval_Parallel")
     parser.add_argument("--threshold", type=float, default=0.9, help="Confidence threshold.")
     args = parser.parse_args()
     for i in range(args.num_runs):

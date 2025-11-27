@@ -9,9 +9,6 @@ import numpy as np
 import random
 import sys
 
-# Add Fast-dLLM's llada path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'llada')))
-
 from generate import generate
 from model.modeling_llada import LLaDAModelLM as AutoModel
 
@@ -108,7 +105,7 @@ def evaluate_gsm8k(seed_num: int, log_dir: str, threshold: float):
     os.makedirs(log_dir, exist_ok=True)
     log_file_name = os.path.join(log_dir, f"GSM8K_Parallel_seed{seed_num}_s{gen_params['steps']}_g{gen_params['gen_length']}_b{gen_params['block_length']}_t{gen_params['threshold']}_LLaDA-8B-Instruct.log")
 
-    print(f"Starting evaluation on {len(dataset)} problems with Parallel method...")
+    print(f"Starting evaluation on {len(dataset)} problems (Parallel method)...")
 
     with open(log_file_name, 'w', encoding='utf-8') as log_f:
         log_f.write(f"Log for GSM8K Evaluation with {model_name} (Parallel Method)\n")
@@ -126,11 +123,9 @@ def evaluate_gsm8k(seed_num: int, log_dir: str, threshold: float):
             problem_text = item['question']
             reference_full_solution = item['answer'] 
 
-            current_problem_header = f"Processing problem {i+1}/{len(dataset)}"
+            current_problem_header = f"--- Processing problem {i+1}/{len(dataset)} ---"
             print(f"\n{current_problem_header}")
-            log_f.write("-----------------------------------------------------\n")
             log_f.write(f"{current_problem_header}\n")
-            log_f.write("-----------------------------------------------------\n")
             log_f.write(f"Problem Text:\n{problem_text}\n\n")
 
             chat_prompt = [{"role": "user", "content": problem_text}]
@@ -168,9 +163,6 @@ def evaluate_gsm8k(seed_num: int, log_dir: str, threshold: float):
                 log_f.write(f"Extracted Reference Answer: '{reference_answer}'\n")
                 log_f.write(f"Time taken for generation: {generation_time_taken:.2f} seconds, Tokens/s: {tokens_per_second:.2f}\n")
                 log_f.write(f"NFE: {nfe}\n")
-                
-                print(f"Extracted Model Answer: '{model_answer}'")
-                print(f"Extracted Reference Answer: '{reference_answer}'")
 
                 if model_answer and reference_answer and model_answer == reference_answer:
                     correct_answers += 1
@@ -179,6 +171,8 @@ def evaluate_gsm8k(seed_num: int, log_dir: str, threshold: float):
                     result_status = "INCORRECT"
                 
                 print(f"Result: {result_status}")
+                print(f"Extracted: '{model_answer}', Reference: '{reference_answer}'")
+                print(f"Time Taken: {generation_time_taken:.2f}s, Tokens/s: {tokens_per_second:.2f}, NFE: {nfe}")
                 log_f.write(f"Result: {result_status}\n")
 
                 if result_status == "INCORRECT":
@@ -236,7 +230,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Evaluate Fast-dLLM model on GSM8K dataset using Parallel method.")
     parser.add_argument("--start_seed", type=int, default=0, help="The starting seed number for evaluation runs.")
     parser.add_argument("--num_runs", type=int, default=1, help="The number of consecutive seeds to evaluate.")
-    parser.add_argument("--log_dir", type=str, default="../../Results/results_fast_dllm/GSM8K/GSM8K_Parallel", help="Directory to save log files.")
+    parser.add_argument("--log_dir", type=str, default="../Results/results_fast_dllm/GSM8K/GSM8K_Parallel", help="Directory to save log files.")
     parser.add_argument("--threshold", type=float, default=0.9, help="Confidence threshold for parallel decoding.")
     args = parser.parse_args()
 
