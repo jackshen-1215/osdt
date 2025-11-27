@@ -1,9 +1,13 @@
 # OSDT: One-Shot Dynamic Thresholding for Diffusion Language Models
 
-This repository provides the open-source code accompanying the NeurIPS 2025 Workshop paper:
+⭐ OSDT teaches masked diffusion LMs to decode adaptively with one-shot, data-aware calibration — improving the accuracy–throughput trade-off on GPQA, GSM8K, HumanEval, and potentially many more.
 
-- Beyond Static Cutoffs: One-Shot Dynamic Thresholding for Diffusion Language Models (OSDT) — Jucheng Shen, Yeonju Ro  
-  Paper: https://arxiv.org/pdf/2511.02077
+[![arXiv](https://img.shields.io/badge/arXiv-2511.02077-b31b1b.svg)](https://arxiv.org/abs/2511.02077)
+
+[**Jucheng (Jack) Shen**](https://jackshen-1215.github.io/)<sup>1</sup>, [**Yeonju Ro**](https://sites.google.com/view/hey-yeonju)<sup>2</sup>
+
+<sup>1</sup> Rice University  
+<sup>2</sup> The University of Texas at Austin
 
 OSDT is a training-free, dataset-aware decoding scheme for masked diffusion language models (e.g., LLaDA-8B). It calibrates confidence thresholds on a single sequence and reuses them across the dataset, improving the accuracy–throughput trade-off on GPQA, GSM8K, and HumanEval by dynamically adapting thresholds at block or step-block granularity.
 
