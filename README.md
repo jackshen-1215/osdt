@@ -69,6 +69,28 @@ The primary OSDT source lives in `osdt/`. See `osdt/README.md` for:
 
 ---
 
+## Reproducing results
+
+Our repo ships custom evaluation scripts in each sub-directory (including Fast-dLLM baselines). The results reported in the paper are computed with these scripts.
+
+However, the standard and most widely adopted approach in the community is to evaluate diffusion LMs using [lm-eval](https://github.com/EleutherAI/lm-evaluation-harness).
+
+To reproduce with lm-eval, please follow the setup in the official [Fast-dLLM](https://github.com/NVlabs/Fast-dLLM/tree/main) repo. In particular:
+
+1. git clone https://github.com/NVlabs/Fast-dLLM.git and cd llada/
+
+2. Refer to their [evaluation setup](https://github.com/NVlabs/Fast-dLLM/blob/main/llada/eval.md), please make sure you only use the parallel generation evaluation method.
+
+3. Run eval_gsm8k.sh and eval_humaneval.sh. For GPQA, refer to GPQA’s [lm-eval page](https://github.com/EleutherAI/lm-evaluation-harness/blob/main/lm_eval/tasks/gpqa/README.md) and use the main task with zero_shot. These produce the Fast-dLLM baselines.
+
+4. Replace the imported generation function in [eval_llada.py](https://github.com/NVlabs/Fast-dLLM/blob/main/llada/eval_llada.py) with OSDT, and update the arguments at [place 1](https://github.com/NVlabs/Fast-dLLM/blob/5332e2fc0edad553a5ac4fae6d6ec7b8cefc410a/llada/eval_llada.py#L51), [place 2](https://github.com/NVlabs/Fast-dLLM/blob/5332e2fc0edad553a5ac4fae6d6ec7b8cefc410a/llada/eval_llada.py#L124), and [place 3](https://github.com/NVlabs/Fast-dLLM/blob/5332e2fc0edad553a5ac4fae6d6ec7b8cefc410a/llada/eval_llada.py#L347) to the OSDT-specific ones.
+
+5. Re-run eval_gsm8k.sh, eval_humaneval.sh, and eval_gpqa_main.sh (created in step 3) using the OSDT commands in `osdt/README.md`.
+
+If lm-eval produces results that differ from our internal scripts, or if you observe anything unexpected or interesting during reproduction, please feel free to open an issue — we would be happy to investigate.
+
+---
+
 ## Citation
 
 If you find this repository useful, please consider citing:
